@@ -348,3 +348,12 @@ body { background: var(--bg); }
 .aside .rank .n { width: 20px; font-weight: 800; color: var(--orange); }
 .aside .rank .c { margin-left: auto; color: var(--sub); font-size: 13px; }
 .rank li.none { color: var(--sub); font-size: 14px; padding: 8px 0; }
+
+/* 알고리즘 보기: 실제 사용 예시 */
+.ex { margin: 14px 0 18px; border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; background: var(--surface); }
+.ex h3 { font-size: 15px; margin: 0 0 4px; color: var(--cobalt); }
+[data-theme="dark"] .ex h3 { color: var(--sky); }
+.ex .sc { font-size: 15px; margin: 0 0 8px; font-weight: 600; }
+.ex .flow { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.ex .flow li { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; line-height: 1.6; }
+.ex .flow li > span { flex: 0 0 22px; height: 22px; margin-top: 2px; border-radius: 50%; background: var(--tint); color: var(--cobalt); font-size: 12px; font-weight: 700; display: grid; place-items: center; }

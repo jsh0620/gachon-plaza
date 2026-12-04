@@ -282,6 +282,85 @@
     { id: 'ds-queue', name: '큐', sub: '먼저 온 것부터 처리', use: 'BFS가 다음에 방문할 문서를 기다리는 줄', algo: ['bfs'], desc: '먼저 들어간 것이 먼저 나오는 줄이에요(FIFO).', run: dsQueue },
   ];
 
+
+  // ---------- 실제 사용 예시: 학생이 검색할 때 내부에서 일어나는 일을 실제 데이터로 보여 줍니다 ----------
+  const { grams } = window.ALG;
+  const tt = (d, n = 28) => esc(short(d.title, n));
+  const jo = (w, a, b) => { const c = (w || ' ').charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c % 28 ? a : b; };   // 받침 있으면 a, 없으면 b
+  function pickTerm(engine, q) {
+    const cands = [q, '장학금', '수강신청', '등록금'].map((x) => (x || '').trim()).filter(Boolean);
+    for (const c of cands) if (engine.search(c).length) return c;
+    return engine.topTerms(1)[0] || '장학';
+  }
+  function exampleHtml(m, engine, q) {
+    const T = pickTerm(engine, q), res = engine.search(T), top = res[0];
+    const gs = [...new Set(grams(T))];
+    const chain = (g) => { let k = 0; for (let n = engine.index.get(g); n; n = n.next) k++; return k; };
+    let sc = '', steps = [];
+    switch (m.id) {
+      case 'hash': case 'ds-hash':
+        sc = `학생이 “${esc(T)}”${jo(T, '을', '를')} 검색했어요.`;
+        steps = [
+          `검색어를 2글자 조각으로 나눠요: <b>${gs.map(esc).join(' · ')}</b>`,
+          `조각마다 해시 번호를 계산해 그 칸만 열어요: ${gs.slice(0, 4).map((g) => `‘${esc(g)}’ → <b>${engine.index.hash(g)}번 칸</b>(문서 ${chain(g)}건)`).join(', ')}`,
+          `전체 ${engine.docs.length}건을 처음부터 읽지 않고, 해당 칸의 문서만 모아 <b>${res.length}건</b>을 찾았어요.`];
+        break;
+      case 'ds-list': {
+        const g = gs[0], nodes = []; for (let n = engine.index.get(g); n && nodes.length < 3; n = n.next) nodes.push(n);
+        sc = `‘${esc(g)}’${jo(g, '이', '가')} 들어 있는 문서가 줄로 이어져 있어요.`;
+        steps = [
+          `‘${esc(g)}’ 칸의 연결 리스트 맨 앞 3개: ${nodes.map((n) => `#${n.doc} ${tt(engine.byId.get(n.doc), 18)}(점수 ${n.tf})`).join(' → ')}`,
+          `제목에 있으면 3점, 본문·태그에 있으면 1점씩 들어 있어요.`,
+          `검색하면 이 줄을 끝까지 따라가며 문서별 점수를 더해요.`];
+        break;
+      }
+      case 'ds-array': {
+        const w = words(T)[0] || T, pos = lowerBound(engine.dict, w);
+        sc = `자동완성 사전과 검색 결과가 배열에 들어 있어요.`;
+        steps = [`단어 사전: 가나다순 배열 <b>${engine.dict.length}개</b>, ‘${esc(w)}’${jo(w, '으로', '로')} 시작하는 첫 단어는 <b>${pos}번 칸</b>`,
+          `“${esc(T)}” 검색 결과 <b>${res.length}건</b>이 점수 배열에 담겨 정렬돼요: [${res.slice(0, 4).map((r) => r.score.toFixed(1)).join(', ')}${res.length > 4 ? ', …' : ''}]`,
+          `오타 교정에서는 글자 비교 결과를 담는 2차원 표(LCS 표)로도 써요.`];
+        break;
+      }
+      case 'merge':
+        sc = `“${esc(T)}” 검색 결과 ${res.length}건을 점수가 높은 순서로 보여줘야 해요.`;
+        steps = [`결과 ${res.length}건을 절반씩 나눠 한 건이 될 때까지 쪼개요(약 ${Math.max(1, Math.ceil(Math.log2(Math.max(2, res.length))))}단계).`,
+          `두 묶음을 점수 큰 쪽부터 하나씩 꺼내 합쳐요. 점수가 같으면 원래 순서를 지켜요.`,
+          top ? `1위 <b>${tt(top.doc)}</b>(${top.score.toFixed(1)}점)` + (res[1] ? `, 2위 ${tt(res[1].doc)}(${res[1].score.toFixed(1)}점)` : '') : '결과가 없어요.',
+          `‘최신순’을 누르면 같은 정렬에서 비교 기준만 날짜로 바뀌어요.`];
+        break;
+      case 'ds-queue': case 'bfs': case 'ds-graph': {
+        const log = []; if (top) bfs(engine.adj, top.doc.id, 2, (type, node, queue) => log.push({ type, node, queue }));
+        const rel = top ? engine.related(top.doc.id, 3) : [];
+        sc = `학생이 “${esc(T)}” 1위 공지 <b>${top ? tt(top.doc) : '-'}</b>${top ? jo(top.doc.title.slice(0, 28), '을', '를') : '를'} 열었어요.`;
+        steps = top ? [
+          `이 공지의 태그: ${top.doc.tags.slice(0, 4).map(esc).join(', ') || '없음'} → 같은 태그를 가진 공지가 이웃(간선)이에요(이웃 ${(engine.adj.get(top.doc.id) || []).length}건).`,
+          `큐에 시작 공지를 넣고, 꺼낼 때마다 아직 안 가본 이웃을 큐 뒤에 넣어요. 처음 ${Math.min(4, log.length)}번: ${log.slice(0, 4).map((l) => (l.type === 'visit' ? '꺼냄' : '넣음') + ' #' + l.node).join(' → ')}`,
+          rel.length ? `가까운 순서로 <b>관련 문서 ${rel.length}건</b>: ${rel.map((d) => tt(d, 20)).join(' / ')}` : `이웃이 없어 관련 문서는 비어 있어요.`] : ['결과가 없어요.'];
+        break;
+      }
+      case 'binary': {
+        const ch = T.slice(0, 1); let cmp = 0; const pos = lowerBound(engine.dict, ch, () => cmp++);
+        sc = `학생이 검색창에 “${esc(ch)}”까지 입력했어요.`;
+        steps = [`단어 사전 ${engine.dict.length}개 중 가운데 단어와 비교해 범위를 절반씩 줄여요. <b>${cmp}번 비교</b>로 ‘${esc(ch)}’${jo(ch, '으로', '로')} 시작하는 첫 단어(${pos}번 칸)를 찾았어요. 처음부터 읽으면 최대 ${engine.dict.length}번이에요.`,
+          `그 칸부터 이어서 읽어 추천 단어: <b>${engine.suggest(ch, 4).map(esc).join(' · ') || '없음'}</b>`];
+        break;
+      }
+      case 'lcs': {
+        let typo = (q && !engine.known(q) && engine.correct(q)) ? q : '장학굼', fix = engine.correct(typo);
+        if (!fix) { const w = engine.topTerms(40).find((x) => x.length >= 3 && engine.known(x)) || ''; if (w) { typo = w.slice(0, -1) + '꿈'; fix = engine.correct(typo); } }
+        const best = fix || '', len = best ? lcsTable(typo, best)[typo.length][best.length] : 0;
+        sc = `학생이 “${esc(typo)}”${jo(typo, '으로', '로')} 잘못 입력했어요.`;
+        steps = fix ? [`사전에 없는 단어라서 사전 단어와 하나씩 LCS(공통 글자 순서) 길이를 계산해요.`,
+          `가장 비슷한 단어 <b>${esc(best)}</b>: 공통 ${len}글자 ÷ 긴 쪽 ${Math.max(typo.length, best.length)}글자 = 유사도 <b>${similarity(typo, best).toFixed(2)}</b> (0.66 이상이면 제안)`,
+          `화면에 “혹시 <b>${esc(best)}</b>${jo(best, '을', '를')} 찾으셨나요?”가 나와요.`] : ['현재 데이터로는 예시를 만들 수 없어요.'];
+        break;
+      }
+      default: return '';
+    }
+    return `<div class="ex"><h3>실제 사용 예시</h3><p class="sc">${sc}</p><ol class="flow">${steps.map((s, i) => `<li><span>${i + 1}</span><div>${s}</div></li>`).join('')}</ol></div>`;
+  }
+
   window.renderAlgo = function (root, engine, p) {
     const q = p.get('q') || '';
     const all = [...DS.map((d) => ({ ...d, kind: 'ds' })), ...MODS.map((m) => ({ ...m, kind: 'al' }))];
@@ -308,15 +387,16 @@
         panel.innerHTML = `<span class="kind ds">자료구조</span><h2>${m.name}</h2><p class="desc">${m.desc}</p>
           <div class="where"><span>서비스에서 쓰이는 곳: <b>${m.use}</b></span></div>
           <div class="uses">이 자료구조를 쓰는 알고리즘: ${m.algo.map((a) => `<button class="lnk" data-go="${a}">${nameOf(a)}</button>`).join(' ')}</div>
-          <div id="mod-host"></div>`;
+          <div id="ex-host"></div><div id="mod-host"></div>`;
       } else {
         panel.innerHTML = `<span class="kind al">알고리즘</span><h2>${m.name}</h2>
           <p class="desc">${m.desc}</p>
           <div class="where"><span>서비스에서 쓰이는 곳: <b>${m.fr}</b></span><a href="${m.try(encodeURIComponent(q || '장학금'))}">서비스에서 써보기</a></div>
           <div class="uses">이 알고리즘이 쓰는 자료구조: ${m.ds.map((d) => `<span class="badge ds">${d}</span>`).join(' ')}</div>
-          <div id="mod-host"></div>`;
+          <div id="ex-host"></div><div id="mod-host"></div>`;
       }
       try { history.replaceState(null, '', `#/algo?m=${m.id}${q ? '&q=' + encodeURIComponent(q) : ''}`); } catch (e) {}
+      try { panel.querySelector('#ex-host').innerHTML = exampleHtml(m, engine, q); } catch (e) { /* 예시는 보조 정보라 실패해도 화면은 유지 */ }
       m.run(panel.querySelector('#mod-host'), engine, p);
     };
     root.addEventListener('click', (e) => {
