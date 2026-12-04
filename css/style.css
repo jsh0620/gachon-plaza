@@ -335,3 +335,4 @@ body { background: var(--bg); }
 .aside .rank li:last-child a { border-bottom: 0; }
 .aside .rank .n { width: 20px; font-weight: 800; color: var(--orange); }
 .aside .rank .c { margin-left: auto; color: var(--sub); font-size: 13px; }
+.rank li.none { color: var(--sub); font-size: 14px; padding: 8px 0; }

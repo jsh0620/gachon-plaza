@@ -35,16 +35,36 @@
   const SEED = { 수강신청: 42, 장학금: 38, 셔틀버스: 31, 졸업요건: 24, 도서관: 19, 휴학: 15 };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('plaza.counts') || '{}'); } catch (e) {}
-  for (const k in SEED) counts.put(k, SEED[k]);
+  for (const k in SEED) counts.put(k, SEED[k]);   // 서버가 없을 때만 보여 주는 초기값
   for (const k in saved) counts.put(k, saved[k]);
+  let serverCounts = false;   // 서버(DB)가 있으면 모든 사용자의 검색 기록을 쓰고, 없으면 이 브라우저 기록만 씁니다
+  async function loadPopular() {
+    try {
+      const r = await fetch('/api/popular?n=10', { cache: 'no-store' });
+      if (!r.ok) return;
+      const list = await r.json();
+      serverCounts = true;
+      for (let i = 0; i < counts.buckets.length; i++) counts.buckets[i] = null;
+      counts.count = 0;
+      list.forEach((x) => counts.put(x.q, x.count));
+    } catch (e) { /* 서버가 없으면 브라우저 기록 사용 */ }
+  }
   function bump(q) {
-    const k = q.trim();
+    const k = q.trim().toLowerCase();
     if (!k) return;
+    if (serverCounts) {
+      fetch('/api/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: k }) }).catch(() => {});
+      counts.put(k, (counts.get(k) || 0) + 1);
+      return;
+    }
     counts.put(k, (counts.get(k) || 0) + 1);
     saved[k] = counts.get(k);
     try { localStorage.setItem('plaza.counts', JSON.stringify(saved)); } catch (e) {}
   }
   const topSearches = (n) => mergeSort(counts.entries(), (a, b) => b[1] - a[1]).slice(0, n);
+
+  const rankHtml = (n) => topSearches(n).map(([k, v], i) =>
+    `<li><a href="#/search?q=${encodeURIComponent(k)}"><span class="n">${i + 1}</span>${esc(k)}<span class="c">${v}회</span></a></li>`).join('') || '<li class="none">아직 검색 기록이 없어요</li>';
 
   // ===== 검색창 + 자동완성 (이진 검색) =====
   function searchBox(value, cat) {
@@ -99,8 +119,7 @@
           <div class="cats" role="group" aria-label="검색 범위">${CATS.map((c) => `<button class="cat" aria-pressed="${c === homeCat}" data-cat="${c}">${c}</button>`).join('')}</div>
         </div></section>
       <section class="board">
-        <div class="card"><h2>많이 찾는 검색어</h2><ol class="rank">${topSearches(4).map(([k, v], i) =>
-          `<li><a href="#/search?q=${encodeURIComponent(k)}"><span class="n">${i + 1}</span>${esc(k)}<span class="c">${v}회</span></a></li>`).join('')}</ol></div>
+        <div class="card"><h2>많이 찾는 검색어</h2><ol class="rank">${rankHtml(4)}</ol></div>
         <div class="card"><h2>최신 공지</h2><ul class="notice">${latest.map((d) =>
           `<li><a href="${esc(d.url)}" target="_blank" rel="noopener"><span>${esc(d.title)}</span><span class="d">${d.date.slice(5).replace('-', '.')}</span></a></li>`).join('')}</ul></div>
         <a class="card school" href="${esc(window.SCHOOL_URL)}" target="_blank" rel="noopener">
@@ -154,8 +173,7 @@
           : `<div class="empty"><p>“${esc(q)}”에 맞는 공지를 찾지 못했어요.</p><p>검색어를 줄이거나 다른 단어로 다시 검색해 보세요.</p></div>`}
       </section>
       <aside class="aside">
-        <div class="card hot"><h2>실시간 인기 검색어</h2><ol class="rank">${topSearches(6).map(([k, v], i) =>
-          `<li><a href="#/search?q=${encodeURIComponent(k)}"><span class="n">${i + 1}</span>${esc(k)}<span class="c">${v}회</span></a></li>`).join('')}</ol></div>
+        <div class="card hot"><h2>실시간 인기 검색어</h2><ol class="rank">${rankHtml(6)}</ol></div>
         <div class="card"><h2>관련 문서</h2>${related.length ? `<ul>${related.map((d) => `<li><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a></li>`).join('')}</ul>` : '<p style="color:var(--sub);font-size:14px">검색 결과가 있으면 연관된 문서를 보여줘요.</p>'}</div>
         <div class="card why"><h2>이 검색에 쓰인 알고리즘</h2><p>해시 검색, 병합 정렬, 이진 검색, LCS, BFS가 어떻게 동작했는지 단계별로 볼 수 있어요.</p>
           <a href="#/algo?q=${encodeURIComponent(q)}">알고리즘 보기</a></div>
@@ -250,6 +268,7 @@
 
   async function init() {
     route();
+    loadPopular();
     try {
       const d = await api('');
       if (!d.docs || !d.docs.length) throw new Error('empty');
@@ -258,6 +277,7 @@
       state.live = false; setDocs(window.DOCS || []);
     }
     state.loading = false;
+    await loadPopular();
     route();
   }
   init();

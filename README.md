@@ -32,3 +32,11 @@
 - 로컬: `node server.js` → http://localhost:8000 (정적 파일 + API를 함께 제공)
 - 배포: Vercel에 올리면 `api/notices.js`가 같은 일을 합니다. (GitHub Pages는 서버가 없어 실시간 수집이 안 돼요)
 - 같은 요청은 5분간 재사용하고, 본문 요약은 최신 글 일부만 읽어 학교 서버 부담을 줄였어요. `data/docs.js`는 서버에 연결하지 못할 때 쓰는 샘플입니다.
+
+## 서버 배포 (AWS EC2, Ubuntu)
+```
+git clone https://github.com/jsh0620/gachon-plaza.git && cd gachon-plaza && bash deploy.sh
+```
+- `deploy.sh`: Node 22, pm2 설치 후 80번 포트로 서버를 실행하고 재부팅 때 자동 시작되게 합니다.
+- 인기 검색어는 `/api/hit`, `/api/popular`로 `data/plaza.db`(SQLite, Node 내장)에 모든 사용자 기록을 저장합니다. Vercel 배포에서는 이 API가 없어 브라우저별 기록으로 대체됩니다.
+- 코드 수정 후: `git pull && pm2 restart gachon-plaza`
