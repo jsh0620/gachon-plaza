@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>가천프라자</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    try { var t = localStorage.getItem('plaza.theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  </script>
+</head>
+<body>
+  <!-- 가천 바람개비를 모티브로 한 로고 (교색 4가지) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="pin" viewBox="0 0 100 100">
+      <path d="M50 50 L50 3 L97 3 Z" fill="#0a3ea6"/>
+      <path d="M50 50 L97 50 L97 97 Z" fill="#ff7a1a"/>
+      <path d="M50 50 L50 97 L3 97 Z" fill="#6cc24a"/>
+      <path d="M50 50 L3 50 L3 3 Z" fill="#42b4f0"/>
+    </symbol>
+  </svg>
+
+  <header class="top">
+    <a class="logo" href="#/" aria-label="가천프라자 홈"><svg><use href="#pin"/></svg>가천프라자</a>
+    <div class="top-r">
+      <a class="btn-algo" href="#/algo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="2.4"/><circle cx="19" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M7 7l4 9M17 7l-4 9M7.4 6h9.2"/></svg>
+        알고리즘 보기
+      </a>
+      <a class="btn-line" id="school" target="_blank" rel="noopener">가천대 홈페이지</a>
+      <button class="switch" id="theme" role="switch" aria-label="다크 모드 전환" aria-checked="false">
+        <span class="knob">
+          <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>
+          <svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <main id="view"></main>
+  <div class="dock-wrap"><nav class="dock" id="dock" aria-label="자주 쓰는 바로가기"></nav></div>
+
+  <script src="data/docs.js"></script>
+  <script src="js/links.js"></script>
+  <script src="js/algorithms.js"></script>
+  <script src="js/viz.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

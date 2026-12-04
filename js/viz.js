@@ -1,0 +1,331 @@
+// 가천프라자 - "알고리즘 보기" 화면: algorithms.js의 실제 코드를 단계별로 시각화
+(function () {
+  'use strict';
+  const { HashTable, mergeSort, lowerBound, lcsTable, lcsPath, similarity, bfs, words } = window.ALG;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let stopCurrent = () => {};
+
+  // 단계 재생기: draw(i) -> {html, note}
+  function stepper(host, n, draw) {
+    stopCurrent();
+    host.innerHTML = `<div class="stage"></div>
+      <div class="ctrl"><button data-a="prev" aria-label="이전 단계">‹</button><button data-a="play">재생</button><button data-a="next" aria-label="다음 단계">›</button>
+      <input type="range" min="0" max="${n - 1}" value="0" aria-label="단계 이동"><span class="cnt"></span></div><p class="note" aria-live="polite"></p>`;
+    const stage = host.querySelector('.stage'), note = host.querySelector('.note');
+    const range = host.querySelector('input'), cnt = host.querySelector('.cnt'), play = host.querySelector('[data-a=play]');
+    let i = 0, timer = null;
+    const set = (k) => {
+      i = Math.max(0, Math.min(n - 1, k)); range.value = i; cnt.textContent = `${i + 1} / ${n}`;
+      const r = draw(i); stage.innerHTML = r.html; note.textContent = r.note;
+    };
+    const stop = () => { clearInterval(timer); timer = null; play.textContent = '재생'; };
+    host.querySelector('.ctrl').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.a === 'prev') { stop(); set(i - 1); }
+      else if (b.dataset.a === 'next') { stop(); set(i + 1); }
+      else if (timer) stop();
+      else { if (i >= n - 1) set(0); play.textContent = '멈춤'; timer = setInterval(() => (i >= n - 1 ? stop() : set(i + 1)), 1000); }
+    });
+    range.addEventListener('input', () => { stop(); set(+range.value); });
+    set(0);
+    stopCurrent = stop;
+  }
+
+  const short = (s, n = 14) => (s.length > n ? s.slice(0, n) + '…' : s);
+
+  // ---------- 1. 해시 검색 ----------
+  function modHash(host, engine, p) {
+    const w0 = words(p.get('q') || '')[0] || '장학';
+    host.innerHTML = `<div class="inp"><label for="v-in">검색어(2글자)</label><input id="v-in" maxlength="2" value="${esc(w0.slice(0, 2))}"><button id="v-go">보기</button></div><div id="v-host"></div>`;
+    const run = () => {
+      const term = host.querySelector('#v-in').value.trim().slice(0, 2) || '장학';
+      const demo = new HashTable(11); // 설명용으로 버킷 11개짜리 표를 만들어 실제 역색인의 항목을 넣습니다
+      engine.topTerms(14).forEach((t) => demo.put(t, engine.index.get(t)));
+      const real = engine.index.get(term);
+      if (real) demo.put(term, real);
+      const idx = demo.hash(term);
+      const calc = []; let h = 0;
+      for (const ch of term) { h = (h * 31 + ch.charCodeAt(0)) % 11; calc.push({ ch, code: ch.charCodeAt(0), h }); }
+      const chain = []; for (let n = demo.buckets[idx]; n; n = n.next) chain.push(n);
+      const steps = [];
+      calc.forEach((_, i) => steps.push({ t: 'calc', i }));
+      steps.push({ t: 'bucket' });
+      chain.forEach((n, j) => steps.push({ t: 'cmp', j, ok: n.key === term }));
+      steps.push({ t: 'result' });
+      stepper(host.querySelector('#v-host'), steps.length, (k) => {
+        const s = steps[k];
+        const lines = calc.slice(0, s.t === 'calc' ? s.i + 1 : calc.length).map((c, i) => `‘${esc(c.ch)}’(코드 ${c.code}) → h = ${i === 0 ? '0×31' : calc[i - 1].h + '×31'} + ${c.code} → 11로 나눈 나머지 ${c.h}`);
+        const showIdx = s.t !== 'calc' || s.i === calc.length - 1;
+        let rows = '';
+        for (let b = 0; b < 11; b++) {
+          let nodes = '', j = 0;
+          for (let n = demo.buckets[b]; n; n = n.next, j++) {
+            const on = b === idx && s.t === 'cmp' && s.j === j;
+            nodes += `<span class="ar">→</span><span class="node ${on ? (s.ok ? 'ok' : 'act') : (b === idx && s.t === 'result' && n.key === term ? 'ok' : '')}">${esc(n.key)}</span>`;
+          }
+          rows += `<div class="hrow"><span class="hidx ${b === idx && showIdx && s.t !== 'calc' ? 'act' : ''}">${b}</span>${nodes || '<span class="ar">비어 있음</span>'}</div>`;
+        }
+        let post = '';
+        if (s.t === 'result') {
+          post = real ? `<div class="qrow"><b>포스팅 리스트(연결 리스트)</b>${(() => { let o = '', c = 0; for (let n = real; n && c < 8; n = n.next, c++) o += `<span class="ar">→</span><span class="node ok">문서 #${n.doc} (${n.tf}점)</span>`; return o; })()}</div>` : '<div class="qrow">이 검색어를 담은 문서가 없어요.</div>';
+        }
+        let note = '';
+        if (s.t === 'calc') note = `글자마다 값을 이어 계산해 버킷 번호를 정해요. (${s.i + 1}/${calc.length}글자)`;
+        else if (s.t === 'bucket') note = `‘${term}’은 ${idx}번 버킷에 있어요. 전체를 훑지 않고 이 칸만 확인해요.`;
+        else if (s.t === 'cmp') note = s.ok ? `연결 리스트를 따라가다 같은 키 ‘${term}’를 찾았어요.` : `‘${chain[s.j].key}’는 다른 키라서 다음 칸으로 넘어가요.`;
+        else note = real ? `‘${term}’이 들어간 문서 목록이에요. 이 목록의 점수를 합쳐 검색 결과를 만들어요.` : '이 칸에는 ‘' + term + '’이 없어요. 문서에 없는 단어예요.';
+        return { html: `<div class="calc">${lines.join('<br>')}${showIdx ? `<br><b>버킷 번호 = ${idx}</b>` : ''}</div>${rows}${post}`, note };
+      });
+    };
+    host.querySelector('#v-go').addEventListener('click', run);
+    host.querySelector('#v-in').addEventListener('keydown', (e) => e.key === 'Enter' && run());
+    run();
+  }
+
+  // ---------- 2. 병합 정렬 ----------
+  function modMerge(host, engine, p) {
+    host.innerHTML = `<div class="inp"><label for="v-in">검색어</label><input id="v-in" value="${esc(p.get('q') || '장학금')}"><button id="v-go">보기</button></div><div id="v-host"></div>`;
+    const run = () => {
+      let q = host.querySelector('#v-in').value.trim() || '장학금';
+      let res = engine.search(q);
+      if (res.length < 3) { q = '신청'; res = engine.search(q); }
+      const arr = res.slice(0, 8).sort((a, b) => a.doc.id - b.doc.id); // 섞인 상태에서 시작
+      const snaps = [{ a: arr, l: -1, m: -1, r: -1 }];
+      mergeSort(arr, (a, b) => b.score - a.score, (a, l, m, r) => snaps.push({ a, l, m, r }));
+      const max = Math.max(...arr.map((x) => x.score));
+      stepper(host.querySelector('#v-host'), snaps.length, (k) => {
+        const s = snaps[k];
+        const bars = s.a.map((x, i) => `<div class="bar1 ${i >= s.l && i < s.r ? 'act' : ''} ${i === s.m - 1 ? 'mid-l' : ''}"><i style="height:${Math.max(6, (x.score / max) * 100)}%" title="${esc(x.doc.title)}"></i><span>#${x.doc.id}</span></div>`).join('');
+        const last = k === snaps.length - 1;
+        const note = k === 0 ? `“${q}” 검색 결과 ${arr.length}개가 섞인 순서로 놓여 있어요. 막대 높이는 점수예요.`
+          : last ? `정렬 끝! 1위: ${short(s.a[0].doc.title, 20)}` : `${s.l + 1}~${s.m}번째와 ${s.m + 1}~${s.r}번째 묶음을 점수 높은 순으로 합쳤어요. (절반씩 나눠 푸는 분할 정복)`;
+        return { html: `<div class="bars">${bars}</div>`, note };
+      });
+    };
+    host.querySelector('#v-go').addEventListener('click', run);
+    host.querySelector('#v-in').addEventListener('keydown', (e) => e.key === 'Enter' && run());
+    run();
+  }
+
+  // ---------- 3. 이진 검색 ----------
+  function modBinary(host, engine, p) {
+    const w0 = words(p.get('q') || '')[0] || '장학';
+    host.innerHTML = `<div class="inp"><label for="v-in">입력한 글자</label><input id="v-in" maxlength="4" value="${esc(w0.slice(0, 2))}"><button id="v-go">보기</button></div><div id="v-host"></div>`;
+    const run = () => {
+      const key = host.querySelector('#v-in').value.trim() || '장학';
+      const dict = engine.dict, tr = [];
+      const idx = lowerBound(dict, key, (lo, mid, hi, right) => tr.push({ lo, mid, hi, right }));
+      const hits = []; for (let i = idx; i < dict.length && dict[i].startsWith(key) && hits.length < 6; i++) hits.push(i);
+      stepper(host.querySelector('#v-host'), tr.length + 1, (k) => {
+        const done = k === tr.length, s = tr[Math.min(k, tr.length - 1)];
+        const chips = dict.map((w, i) => {
+          let c = 'chip';
+          if (done) c += hits.includes(i) ? ' hit' : ' off';
+          else if (i < s.lo || i >= s.hi) c += ' off';
+          if (!done && i === s.mid) c += ' mid';
+          return `<span class="${c}">${esc(w)}</span>`;
+        }).join('');
+        const note = done ? (hits.length ? `‘${key}’로 시작하는 첫 단어 위치를 찾았어요. 이어지는 단어가 추천 검색어가 돼요: ${hits.map((i) => dict[i]).join(', ')}` : `‘${key}’로 시작하는 단어가 없어요.`)
+          : `남은 범위의 가운데 ‘${dict[s.mid]}’와 ‘${key}’를 비교해요. ${s.right ? '가운데가 더 앞이라 오른쪽 절반만 남겨요.' : '가운데가 같거나 뒤라서 왼쪽 절반만 남겨요.'}`;
+        return { html: `<p style="font-size:13px;color:var(--sub);margin-bottom:8px">정렬된 단어 사전(배열) ${dict.length}개 — 밝게 남은 칸이 아직 후보예요.</p><div class="chips">${chips}</div>`, note };
+      });
+    };
+    host.querySelector('#v-go').addEventListener('click', run);
+    host.querySelector('#v-in').addEventListener('keydown', (e) => e.key === 'Enter' && run());
+    run();
+  }
+
+  // ---------- 4. LCS (오타 교정) ----------
+  function modLcs(host, engine, p) {
+    const w0 = words(p.get('q') || '')[0] || '장학굼';
+    host.innerHTML = `<div class="inp"><label for="v-in">오타 입력</label><input id="v-in" maxlength="6" value="${esc(w0.slice(0, 6))}"><button id="v-go">보기</button><label for="v-sel">비교할 단어</label><select id="v-sel"></select></div><div id="v-host"></div>`;
+    const sel = host.querySelector('#v-sel');
+    const fill = () => {
+      const a = host.querySelector('#v-in').value.trim() || '장학굼';
+      const top = mergeSort(engine.dict.map((d) => [d, similarity(a, d)]), (x, y) => y[1] - x[1]).slice(0, 6);
+      sel.innerHTML = top.map(([d, s]) => `<option value="${esc(d)}">${esc(d)} (${s.toFixed(2)})</option>`).join('');
+    };
+    const run = () => {
+      const a = host.querySelector('#v-in').value.trim() || '장학굼', b = sel.value;
+      const t = lcsTable(a, b), path = lcsPath(a, b, t), onPath = new Set(path.map(([i, j]) => i + ',' + j));
+      const n = a.length, m = b.length, cells = n * m;
+      const L = t[n][m], sim = (2 * L) / (n + m);
+      stepper(host.querySelector('#v-host'), cells + 1, (k) => {
+        const final = k === cells;
+        const ci = final ? n : Math.floor(k / m) + 1, cj = final ? m : (k % m) + 1;
+        let html = `<table class="dp"><tr><th></th><th></th>${[...b].map((c) => `<th>${esc(c)}</th>`).join('')}</tr>`;
+        for (let i = 0; i <= n; i++) {
+          html += `<tr><th>${i === 0 ? '' : esc(a[i - 1])}</th>`;
+          for (let j = 0; j <= m; j++) {
+            const known = i === 0 || j === 0 || i < ci || (i === ci && j <= cj) || final;
+            const cls = final && onPath.has(i + ',' + j) ? 'path' : (!final && i === ci && j === cj ? 'cur' : '');
+            html += `<td class="${cls}">${known ? t[i][j] : ''}</td>`;
+          }
+          html += '</tr>';
+        }
+        html += '</table>';
+        let note;
+        if (final) note = `LCS 길이 ${L} → 유사도 = 2×${L} ÷ (${n}+${m}) = ${sim.toFixed(2)}. ${sim >= 0.66 ? `0.66 이상이라 “혹시 ${b}을(를) 찾으셨나요?”로 제안해요.` : '0.66 미만이라 제안하지 않아요.'}`;
+        else if (a[ci - 1] === b[cj - 1]) note = `‘${a[ci - 1]}’ = ‘${b[cj - 1]}’ 이라 왼쪽 위 값 ${t[ci - 1][cj - 1]}에 1을 더해 ${t[ci][cj]}.`;
+        else note = `‘${a[ci - 1]}’ ≠ ‘${b[cj - 1]}’ 이라 위(${t[ci - 1][cj]})와 왼쪽(${t[ci][cj - 1]}) 중 큰 값 ${t[ci][cj]}.`;
+        return { html, note };
+      });
+    };
+    fill(); run();
+    host.querySelector('#v-go').addEventListener('click', () => { fill(); run(); });
+    host.querySelector('#v-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') { fill(); run(); } });
+    sel.addEventListener('change', run);
+  }
+
+  // ---------- 5. BFS (관련 문서) ----------
+  function modBfs(host, engine, p) {
+    const top = engine.search(p.get('q') || '장학금')[0];
+    const startId = top ? top.doc.id : 1;
+    host.innerHTML = `<div class="inp"><label for="v-sel">시작 문서</label><select id="v-sel">${engine.docs.map((d) => `<option value="${d.id}" ${d.id === startId ? 'selected' : ''}>#${d.id} ${esc(short(d.title, 22))}</option>`).join('')}</select></div><div id="v-host"></div>`;
+    const run = () => {
+      const start = +host.querySelector('#v-sel').value;
+      const tr = [{ type: 'start', node: start, queue: [] }];
+      const { order, dist } = bfs(engine.adj, start, 2, (type, node, queue) => tr.push({ type, node, queue }));
+      const nodes = order.slice(0, 14), inSet = new Set(nodes);
+      const steps = tr.filter((s) => inSet.has(s.node));
+      const W = 520, H = 360, cx = W / 2, cy = H / 2, pos = new Map();
+      [0, 1, 2].forEach((d) => {
+        const g = nodes.filter((id) => dist.get(id) === d);
+        g.forEach((id, i) => {
+          const ang = (2 * Math.PI * i) / g.length - Math.PI / 2, r = d === 0 ? 0 : d === 1 ? 100 : 160;
+          pos.set(id, [cx + r * Math.cos(ang) * 1.35, cy + r * Math.sin(ang)]);
+        });
+      });
+      stepper(host.querySelector('#v-host'), steps.length, (k) => {
+        const s = steps[k], seen = new Set(), queued = new Set(s.queue.filter((x) => inSet.has(x)));
+        for (let i = 0; i <= k; i++) if (steps[i].type === 'visit') seen.add(steps[i].node);
+        let svg = `<svg class="gsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="문서 연결 그래프">`;
+        nodes.forEach((u) => (engine.adj.get(u) || []).forEach((v) => { if (u < v && inSet.has(v)) svg += `<line x1="${pos.get(u)[0]}" y1="${pos.get(u)[1]}" x2="${pos.get(v)[0]}" y2="${pos.get(v)[1]}" stroke="var(--line)" stroke-width="2"/>`; }));
+        nodes.forEach((id) => {
+          const [x, y] = pos.get(id), cur = s.type !== 'enqueue' && s.node === id;
+          const fill = cur ? 'var(--cobalt)' : seen.has(id) ? 'var(--orange)' : queued.has(id) || (s.type === 'enqueue' && s.node === id) ? 'var(--sky)' : 'var(--surface)';
+          svg += `<g><title>${esc(engine.byId.get(id).title)}</title><circle cx="${x}" cy="${y}" r="17" fill="${fill}" stroke="var(--ink)" stroke-width="2.5"/><text x="${x}" y="${y}" ${cur ? 'style="fill:#fff"' : ''}>${id}</text></g>`;
+        });
+        svg += '</svg>';
+        const q = s.queue.filter((x) => inSet.has(x));
+        const legend = `<div class="qrow"><b>큐</b>${q.length ? q.map((x) => `<span class="node act">#${x}</span>`).join('<span class="ar">→</span>') : '<span class="ar">비어 있음</span>'}</div>
+          <div class="qrow"><b>방문 순서</b>${[...seen].map((x) => `<span class="node ok">#${x}</span>`).join('<span class="ar">→</span>') || '<span class="ar">아직 없음</span>'}</div>`;
+        const title = short(engine.byId.get(s.node).title, 22);
+        const note = s.type === 'start' ? `#${s.node} “${title}”에서 출발해요. 가까운 문서부터 차례로 볼 거예요.`
+          : s.type === 'visit' ? `#${s.node} “${title}”를 방문했어요. 아직 안 본 이웃 문서를 큐에 넣어요.`
+            : `#${s.node} “${title}”를 큐 뒤에 넣었어요. 앞에서부터 꺼내 방문해요.`;
+        return { html: svg + legend, note };
+      });
+    };
+    host.querySelector('#v-sel').addEventListener('change', run);
+    run();
+  }
+
+  const MODS = [
+    { id: 'hash', name: '해시 검색', sub: '단어로 문서를 바로 찾기', ds: ['해시 테이블', '연결 리스트'], al: ['해시 검색'], fr: 'FR-01 키워드 검색', try: (q) => `#/search?q=${q}`,
+      desc: '문서의 모든 2글자 조각을 해시 테이블에 담아 두면, 검색어가 들어간 문서 목록을 전체를 훑지 않고 한 번에 가져와요.', run: modHash },
+    { id: 'merge', name: '병합 정렬', sub: '결과를 점수순으로 정렬', ds: ['배열'], al: ['병합 정렬 (분할 정복)'], fr: 'FR-02 관련도순·최신순 정렬', try: (q) => `#/search?q=${q}&sort=recent`,
+      desc: '검색 결과를 절반씩 나눠 각각 정렬한 뒤 합쳐요. 점수가 같으면 원래 순서를 지켜서 결과가 안정적이에요.', run: modMerge },
+    { id: 'binary', name: '이진 검색', sub: '입력 중 자동완성', ds: ['배열'], al: ['이진 검색'], fr: 'FR-03 자동완성, 학과 바로 이동', try: () => '#/',
+      desc: '정렬된 단어 사전에서 가운데부터 비교해 범위를 절반씩 줄여요. 입력한 글자로 시작하는 첫 단어를 빠르게 찾아 추천해요.', run: modBinary },
+    { id: 'lcs', name: 'LCS', sub: '오타를 고쳐서 제안', ds: ['배열 (2차원 표)'], al: ['LCS (동적 계획법)'], fr: 'FR-04 오타 교정', try: () => '#/search?q=장학굼',
+      desc: '입력한 단어와 사전 단어의 공통 글자 순서(LCS)가 가장 긴 단어를 찾아 “혹시 이걸 찾으셨나요?”로 알려줘요. 작은 표를 채워 나가며 계산해요.', run: modLcs },
+    { id: 'bfs', name: 'BFS', sub: '관련 문서 추천', ds: ['그래프 (인접 리스트)', '큐'], al: ['BFS'], fr: 'FR-05 관련 문서', try: (q) => `#/search?q=${q}`,
+      desc: '같은 주제(태그)를 가진 문서를 선으로 이은 그래프에서, 1위 결과와 가까운 문서부터 차례로 찾아 오른쪽에 보여줘요.', run: modBfs },
+  ];
+
+  // ---------- 자료구조 화면 (정적 그림: 실제 engine 안의 데이터를 그대로 보여 줍니다) ----------
+  const chips = (arr, cls = '') => arr.map((x) => `<span class="node ${cls}">${x}</span>`).join('<span class="ar">→</span>');
+  function dsHash(host, engine) {
+    const t = new HashTable(11);
+    engine.topTerms(16).forEach((k) => t.put(k, 1));
+    let rows = '';
+    for (let b = 0; b < 11; b++) {
+      const keys = []; for (let n = t.buckets[b]; n; n = n.next) keys.push(esc(n.key));
+      rows += `<div class="hrow"><span class="hidx">${b}</span>${keys.length ? chips(keys) : '<span class="ar">비어 있음</span>'}</div>`;
+    }
+    host.innerHTML = `<div class="stage">${rows}</div><p class="note">같은 번호(버킷)에 여러 단어가 몰리면 줄로 이어 붙여요(체이닝). 번호는 글자 코드로 계산해요: h = (h × 31 + 글자 코드) mod 크기.</p>`;
+  }
+  function dsList(host, engine, p) {
+    const w = (words(p.get('q') || '')[0] || '장학').slice(0, 2);
+    const term = engine.index.get(w) ? w : engine.topTerms(1)[0];
+    const nodes = []; for (let n = engine.index.get(term); n && nodes.length < 10; n = n.next) nodes.push(`#${n.doc} <small>tf ${n.tf}</small>`);
+    host.innerHTML = `<div class="stage"><div class="qrow"><b>‘${esc(term)}’</b>${chips(nodes)}<span class="ar">→ 끝</span></div></div>
+      <p class="note">단어 하나가 들어 있는 문서를 연결 리스트로 이어 둬요(포스팅 리스트). 새 문서는 맨 앞에 붙이면 되니 추가가 빨라요. 검색하면 이 줄을 따라가며 점수를 더해요.</p>`;
+  }
+  function dsArray(host, engine, p) {
+    const w = words(p.get('q') || '')[0] || '장학';
+    const lo = Math.max(0, Math.min(lowerBound(engine.dict, w) - 3, engine.dict.length - 14));
+    const part = engine.dict.slice(lo, lo + 14);
+    host.innerHTML = `<div class="stage"><div class="qrow">${part.map((x, i) => `<span class="node"><small>${lo + i}</small> ${esc(x)}</span>`).join('')}</div></div>
+      <p class="note">단어 사전은 가나다순으로 정렬된 배열이에요(전체 ${engine.dict.length}개). 번호로 어느 칸이든 바로 읽을 수 있어서 이진 검색이 가능해요. 오타 교정의 LCS 표도 2차원 배열이에요.</p>`;
+  }
+  function dsGraph(host, engine) {
+    const rows = engine.docs.filter((d) => (engine.adj.get(d.id) || []).length).slice(0, 8)
+      .map((d) => `<div class="qrow"><b>#${d.id}</b>${chips((engine.adj.get(d.id) || []).slice(0, 8).map((x) => '#' + x), 'act')}</div>`).join('');
+    host.innerHTML = `<div class="stage">${rows || '<span class="ar">연결된 문서가 아직 없어요</span>'}</div>
+      <p class="note">같은 주제(태그)를 가진 공지끼리 선으로 이은 그래프예요. 문서마다 이웃 문서 번호를 목록으로 들고 있는 인접 리스트 방식이에요.</p>`;
+  }
+  function dsQueue(host, engine, p) {
+    const top = engine.search(p.get('q') || '장학금')[0];
+    const start = top ? top.doc.id : 1, log = [];
+    bfs(engine.adj, start, 2, (type, node, queue) => log.push({ type, node, queue }));
+    const rows = log.slice(0, 7).map((l) => `<div class="qrow"><b>${l.type === 'visit' ? '꺼냄' : '넣음'} #${l.node}</b>${l.queue.length ? chips(l.queue.slice(0, 8).map((x) => '#' + x), 'act') : '<span class="ar">큐 비어 있음</span>'}</div>`).join('');
+    host.innerHTML = `<div class="stage">${rows}</div><p class="note">먼저 넣은 문서를 먼저 꺼내요(FIFO). 그래서 가까운 문서부터 차례로 방문해요.</p>`;
+  }
+
+  const DS = [
+    { id: 'ds-hash', name: '해시 테이블', sub: '단어 → 문서 목록, 인기 검색어', use: '키워드 검색(역색인), 인기 검색어 집계, 학과명 → 주소', algo: ['hash'], desc: '키를 계산한 번호 칸에 바로 저장해서, 찾을 때 전체를 훑지 않아도 돼요.', run: dsHash },
+    { id: 'ds-list', name: '연결 리스트', sub: '단어가 든 문서 줄 세우기', use: '역색인의 포스팅 리스트, 해시 충돌 처리(체이닝)', algo: ['hash'], desc: '칸마다 다음 칸을 가리켜 이어 붙이는 구조예요. 중간 추가가 쉬워요.', run: dsList },
+    { id: 'ds-array', name: '배열', sub: '정렬된 사전, 정렬 대상, 표', use: '자동완성용 단어 사전, 정렬할 검색 결과, LCS 표', algo: ['binary', 'merge', 'lcs'], desc: '연속된 칸에 번호로 바로 접근해요. 정렬해 두면 이진 검색을 쓸 수 있어요.', run: dsArray },
+    { id: 'ds-graph', name: '그래프', sub: '관련 있는 공지 연결', use: '관련 문서 추천(인접 리스트)', algo: ['bfs'], desc: '점(문서)과 선(관계)으로 이루어진 구조예요. 문서마다 이웃 목록을 가져요.', run: dsGraph },
+    { id: 'ds-queue', name: '큐', sub: '먼저 온 것부터 처리', use: 'BFS가 다음에 방문할 문서를 기다리는 줄', algo: ['bfs'], desc: '먼저 들어간 것이 먼저 나오는 줄이에요(FIFO).', run: dsQueue },
+  ];
+
+  window.renderAlgo = function (root, engine, p) {
+    const q = p.get('q') || '';
+    const all = [...DS.map((d) => ({ ...d, kind: 'ds' })), ...MODS.map((m) => ({ ...m, kind: 'al' }))];
+    let cur = all.find((m) => m.id === p.get('m')) || all[0];
+    const nameOf = (id) => (MODS.find((m) => m.id === id) || {}).name;
+    root.innerHTML = `<div class="algo-head"><h1>알고리즘 보기</h1>
+      <p>가천프라자가 쓰는 자료구조와 알고리즘이에요. 위에서 종류를 고른 뒤, 하나를 선택해 서비스에서 어떻게 쓰이는지 확인하세요.</p></div>
+      <div class="algo"><div class="kinds" role="tablist" aria-label="종류">
+        <button class="kindtab ds" role="tab" data-k="ds">자료구조 <span>${DS.length}</span></button>
+        <button class="kindtab al" role="tab" data-k="al">알고리즘 <span>${MODS.length}</span></button></div>
+      <div class="items" id="items" role="tablist" aria-label="항목"></div>
+      <section class="panel" id="panel" role="tabpanel"></section></div>`;
+    const drawItems = (kind) => {
+      root.querySelectorAll('.kindtab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === kind)));
+      root.querySelector('#items').innerHTML = all.filter((m) => m.kind === kind).map((m) => `<button class="mod ${kind}" role="tab" data-id="${m.id}"><b>${m.name}</b><small>${m.sub}</small></button>`).join('');
+    };
+    const show = (m) => {
+      stopCurrent();
+      cur = m;
+      drawItems(m.kind);
+      root.querySelectorAll('.mod').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.id === m.id)));
+      const panel = root.querySelector('#panel');
+      if (m.kind === 'ds') {
+        panel.innerHTML = `<span class="kind ds">자료구조</span><h2>${m.name}</h2><p class="desc">${m.desc}</p>
+          <div class="where"><span>서비스에서 쓰이는 곳: <b>${m.use}</b></span></div>
+          <div class="uses">이 자료구조를 쓰는 알고리즘: ${m.algo.map((a) => `<button class="lnk" data-go="${a}">${nameOf(a)}</button>`).join(' ')}</div>
+          <div id="mod-host"></div>`;
+      } else {
+        panel.innerHTML = `<span class="kind al">알고리즘</span><h2>${m.name}</h2>
+          <p class="desc">${m.desc}</p>
+          <div class="where"><span>서비스에서 쓰이는 곳: <b>${m.fr}</b></span><a href="${m.try(encodeURIComponent(q || '장학금'))}">서비스에서 써보기</a></div>
+          <div class="uses">이 알고리즘이 쓰는 자료구조: ${m.ds.map((d) => `<span class="badge ds">${d}</span>`).join(' ')}</div>
+          <div id="mod-host"></div>`;
+      }
+      try { history.replaceState(null, '', `#/algo?m=${m.id}${q ? '&q=' + encodeURIComponent(q) : ''}`); } catch (e) {}
+      m.run(panel.querySelector('#mod-host'), engine, p);
+    };
+    root.addEventListener('click', (e) => {
+      const k = e.target.closest('.kindtab');
+      if (k) { if (k.dataset.k !== cur.kind) show(all.find((m) => m.kind === k.dataset.k)); return; }
+      const b = e.target.closest('.mod, .lnk'); if (!b) return;
+      const m = all.find((x) => x.id === (b.dataset.id || b.dataset.go)); if (m) show(m);
+    });
+    show(cur);
+    document.title = '알고리즘 보기 - 가천프라자';
+  };
+})();
