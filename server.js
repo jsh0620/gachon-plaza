@@ -21,7 +21,7 @@ http.createServer(async (req, res) => {
     req.on('end', () => {
       let q = '';
       try { q = String(JSON.parse(body).q || '').trim().toLowerCase(); } catch (e) {}
-      const ip = req.socket.remoteAddress, now = Date.now(), w = (hits.get(ip) || []).filter((t) => now - t < 60000);
+      const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress, now = Date.now(), w = (hits.get(ip) || []).filter((t) => now - t < 60000);
       const ok = q.length >= 2 && q.length <= 30 && /^[0-9a-zA-Z가-힣 ]+$/.test(q) && w.length < 30;   // 이상한 값, 도배는 무시
       if (ok) { db.hit(q); w.push(now); hits.set(ip, w); }
       res.writeHead(ok ? 204 : 400); res.end();

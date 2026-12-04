@@ -44,3 +44,7 @@ git clone https://github.com/jsh0620/gachon-plaza.git && cd gachon-plaza && bash
 ## 학과 · 학식
 - 학과 탭: 가천대 홈페이지 대학별 학과 87개 (js/links.js). 학과명 정렬 배열 + 이진 검색(접두어), 학과→주소는 해시 테이블.
 - 학식 탭: 글로벌캠퍼스 비전타워·학생생활관·교육대학원 식당의 오늘 식단 (/api/diet, lib/crawler.js getDiet).
+
+## Vercel 연결 (화면은 Vercel, API는 EC2)
+- vercel.json이 `/api/*` 요청을 EC2(`15.164.216.244`)로 넘깁니다. EC2 주소가 바뀌면 vercel.json의 destination만 고치세요.
+- 서버리스 버전(EC2 없이 Vercel만 쓰는 방식)은 `_vercel_functions/`에 보관했습니다. 쓰려면 폴더 이름을 `api/`로 바꾸고 rewrites를 지우세요.
