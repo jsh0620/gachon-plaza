@@ -54,9 +54,14 @@
       list.forEach((x) => counts.put(x.q, x.count));
     } catch (e) { /* 서버가 없으면 브라우저 기록 사용 */ }
   }
+  // 오타(사전에 없는 단어, 또는 교정 후보가 있는 입력)와 결과가 없는 검색은 인기 검색어에 세지 않습니다
+  function isTypo(q) {
+    if (engine.correct(q)) return true;
+    return !engine.search(q).length && words(q).some((w) => !engine.known(w));
+  }
   function bump(q) {
     const k = q.trim().toLowerCase();
-    if (!k) return;
+    if (!k || isTypo(k)) return;
     if (serverCounts) {
       fetch('/api/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: k }) }).catch(() => {});
       counts.put(k, (counts.get(k) || 0) + 1);
@@ -132,7 +137,6 @@
       </section>
       <p class="sample">${state.live ? `가천대학교 전체공지 게시판에서 실시간으로 가져온 ${state.docs.length}건이에요 (${new Date(state.fetchedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 기준). 검색하면 학교 게시판도 함께 조회해요.`
         : '학교 사이트에 연결하지 못해 샘플 공지를 보여주고 있어요. 터미널에서 node server.js로 실행했는지 확인해 주세요.'}</p>`;
-    document.title = '가천프라자';
     bindSearch(() => homeCat);
     $('.cats').addEventListener('click', (e) => {
       const b = e.target.closest('.cat'); if (!b) return;
@@ -183,7 +187,6 @@
         <div class="card why"><h2>이 검색에 쓰인 알고리즘</h2><p>해시 검색, 병합 정렬, 이진 검색, LCS, BFS가 어떻게 동작했는지 단계별로 볼 수 있어요.</p>
           <a href="#/algo?q=${encodeURIComponent(q)}">알고리즘 보기</a></div>
       </aside></div></div>`;
-    document.title = `${q} - 가천프라자`;
     bindSearch(() => cat);
     liveSearch(q, p);
     $('.seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) location.hash = url({ sort: b.dataset.s }); });

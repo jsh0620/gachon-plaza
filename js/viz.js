@@ -453,6 +453,5 @@
       const m = all.find((x) => x.id === (b.dataset.id || b.dataset.go)); if (m) show(m);
     });
     show(cur);
-    document.title = '알고리즘 보기 - 가천프라자';
   };
 })();
