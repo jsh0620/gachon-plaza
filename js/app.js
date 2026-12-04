@@ -233,32 +233,61 @@
   dockEl.addEventListener('mousemove', (e) => { mx = e.clientX; if (!raf) raf = requestAnimationFrame(paint); });   // 프레임당 한 번만 계산 (레이아웃 읽기는 진입 시 1회)
   dockEl.addEventListener('mouseleave', () => { cancelAnimationFrame(raf); raf = 0; dks.forEach((el) => el.style.setProperty('--s', 1)); });
 
-  // 학과 바로 이동: 학과명 정렬 배열 + 이진 검색(접두어), 학과명 -> 주소는 해시 테이블
-  const deptMap = new HashTable(31);
-  window.DEPTS.forEach((d) => deptMap.put(d.name, d.url));
-  const deptNames = window.DEPTS.map((d) => d.name).sort();
-  function deptList(prefix) {
-    const out = [];
-    for (let i = lowerBound(deptNames, prefix); i < deptNames.length && deptNames[i].startsWith(prefix); i++) out.push(deptNames[i]);
+  // 학과 바로 이동: 학과명 정렬 배열 + 이진 검색(접두어), 학과 -> 정보는 해시 테이블
+  const deptMap = new HashTable(101);
+  const deptKeys = window.DEPTS.map((d) => { const k = d.name + ' ' + d.college; deptMap.put(k, d); return k; }).sort();
+  function deptList(q) {
+    if (!q) return window.DEPTS;                                   // 입력이 없으면 대학별로 전체 표시
+    const out = [], seen = new Set();
+    for (let i = lowerBound(deptKeys, q); i < deptKeys.length && deptKeys[i].startsWith(q); i++) { out.push(deptMap.get(deptKeys[i])); seen.add(deptKeys[i]); }
+    deptKeys.forEach((k) => { if (!seen.has(k) && k.includes(q)) out.push(deptMap.get(k)); });   // 가운데 글자·대학명 검색
     return out;
   }
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  function dietHtml(d) {
+    const dt = new Date(d.date + 'T00:00:00');
+    let h = `<h3>오늘의 학식 <small>${dt.getMonth() + 1}월 ${dt.getDate()}일(${WD[dt.getDay()]})</small></h3><div class="diet">`;
+    h += d.places.map((p) => {
+      if (p.error) return `<section><h4>${esc(p.name)}</h4><p class="none">식단을 불러오지 못했어요</p></section>`;
+      const meals = p.meals.filter((m) => m.items.length);
+      return `<section><h4>${esc(p.name)}</h4><p class="hrs">${esc(p.hours)}</p>` + (meals.length
+        ? meals.map((m) => `<div class="meal"><b>${esc(m.meal)}</b><span>${m.items.map(esc).join(' · ')}</span></div>`).join('')
+        : '<p class="none">오늘 등록된 식단이 없어요</p>') + '</section>';
+    }).join('');
+    return h + '</div><a class="more" href="https://www.gachon.ac.kr/kor/1158/subview.do" target="_blank" rel="noopener">학식 페이지 열기 ↗</a>';
+  }
   function closePop() { const o = $('#pop'); if (o) o.remove(); }
-  dockEl.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-pop="dept"]');
+  dockEl.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-pop]');
     if (!b) return;
     if ($('#pop')) return closePop();
-    const r = b.getBoundingClientRect();
+    const kind = b.dataset.pop, r = b.getBoundingClientRect(), w = kind === 'dining' ? 360 : 320;
     const pop = document.createElement('div');
-    pop.id = 'pop'; pop.className = 'pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '학과 바로 이동');
-    pop.style.left = Math.max(8, Math.min(innerWidth - 308, r.left + r.width / 2 - 150)) + 'px';
-    pop.innerHTML = '<h3>학과 바로 이동</h3><input type="search" placeholder="학과명 (예: 컴퓨)" aria-label="학과명"><ul></ul>';
+    pop.id = 'pop'; pop.className = 'pop ' + kind; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', kind === 'dining' ? '오늘의 학식' : '학과 바로 이동');
+    pop.style.width = w + 'px';
+    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
     document.body.appendChild(pop);
+    if (kind === 'dining') {
+      pop.innerHTML = '<h3>오늘의 학식</h3><p class="none">불러오는 중…</p>';
+      try {
+        const res = await fetch('/api/diet');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+        if ($('#pop') === pop) pop.innerHTML = dietHtml(d);
+      } catch (err) {
+        if ($('#pop') === pop) pop.innerHTML = '<h3>오늘의 학식</h3><p class="none">서버가 있는 배포 주소에서만 오늘 식단을 볼 수 있어요.</p><a class="more" href="https://www.gachon.ac.kr/kor/1158/subview.do" target="_blank" rel="noopener">학식 페이지 열기 ↗</a>';
+      }
+      return;
+    }
+    pop.innerHTML = '<h3>학과 <small>' + window.DEPTS.length + '개</small></h3><input type="search" placeholder="학과명 또는 대학 (예: 컴퓨, 공과)" aria-label="학과 검색"><ul></ul>';
     const ul = $('ul', pop), inp = $('input', pop);
     const draw = () => {
-      const list = deptList(inp.value.trim());
-      ul.innerHTML = list.length ? list.map((n) => {
-        const u = deptMap.get(n);
-        return u ? `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}<em>이동 ↗</em></a></li>` : `<li><span>${esc(n)}<em>주소 추가 필요</em></span></li>`;
+      const q = inp.value.trim(), list = deptList(q);
+      let last = '';
+      ul.innerHTML = list.length ? list.map((d) => {
+        const head = !q && d.college !== last ? `<li class="grp">${esc(d.college)}</li>` : '';
+        last = d.college;
+        return head + `<li><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.name)}<em>${q ? esc(d.college) : '이동 ↗'}</em></a></li>`;
       }).join('') : '<li><span>일치하는 학과가 없어요</span></li>';
     };
     inp.addEventListener('input', draw); draw(); inp.focus();

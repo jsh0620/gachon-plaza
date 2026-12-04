@@ -28,6 +28,13 @@ http.createServer(async (req, res) => {
     });
     return;
   }
+  if (u.pathname === '/api/diet') {
+    try {
+      const data = await require('./lib/crawler').getDiet();
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify(data));
+    } catch (e) { res.writeHead(502); return res.end('{}'); }
+  }
   if (u.pathname === '/api/notices') {
     try {
       const q = (u.searchParams.get('q') || '').slice(0, 40);

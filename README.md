@@ -40,3 +40,7 @@ git clone https://github.com/jsh0620/gachon-plaza.git && cd gachon-plaza && bash
 - `deploy.sh`: Node 22, pm2 설치 후 80번 포트로 서버를 실행하고 재부팅 때 자동 시작되게 합니다.
 - 인기 검색어는 `/api/hit`, `/api/popular`로 `data/plaza.db`(SQLite, Node 내장)에 모든 사용자 기록을 저장합니다. Vercel 배포에서는 이 API가 없어 브라우저별 기록으로 대체됩니다.
 - 코드 수정 후: `git pull && pm2 restart gachon-plaza`
+
+## 학과 · 학식
+- 학과 탭: 가천대 홈페이지 대학별 학과 87개 (js/links.js). 학과명 정렬 배열 + 이진 검색(접두어), 학과→주소는 해시 테이블.
+- 학식 탭: 글로벌캠퍼스 비전타워·학생생활관·교육대학원 식당의 오늘 식단 (/api/diet, lib/crawler.js getDiet).
