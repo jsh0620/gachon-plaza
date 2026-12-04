@@ -33,8 +33,11 @@
   // ===== 인기 검색어: 해시 테이블(검색어 -> 횟수) + 병합 정렬 =====
   const counts = new HashTable(61);
   const SEED = { 수강신청: 42, 장학금: 38, 셔틀버스: 31, 졸업요건: 24, 도서관: 19, 휴학: 15 };
+  const hourNow = () => Math.floor(Date.now() / 3600000);
+  const hourLabel = (h) => String(new Date(h * 3600000 + 9 * 3600000).getUTCHours()).padStart(2, '0') + ':00';   // 한국 시간
+  let popLabel = hourLabel(hourNow());   // "17:00 기준"
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem('plaza.counts') || '{}'); } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem('plaza.counts') || '{}'); if (s.h === hourNow()) saved = s.c || {}; } catch (e) {}   // 서버가 없으면 이 브라우저의 이번 시간 기록만 사용
   for (const k in SEED) counts.put(k, SEED[k]);   // 서버가 없을 때만 보여 주는 초기값
   for (const k in saved) counts.put(k, saved[k]);
   let serverCounts = false;   // 서버(DB)가 있으면 모든 사용자의 검색 기록을 쓰고, 없으면 이 브라우저 기록만 씁니다
@@ -42,7 +45,9 @@
     try {
       const r = await fetch('/api/popular?n=10', { cache: 'no-store' });
       if (!r.ok) return;
-      const list = await r.json();
+      const data = await r.json();
+      const list = Array.isArray(data) ? data : data.list;
+      popLabel = data.hour || popLabel;
       serverCounts = true;
       for (let i = 0; i < counts.buckets.length; i++) counts.buckets[i] = null;
       counts.count = 0;
@@ -59,7 +64,7 @@
     }
     counts.put(k, (counts.get(k) || 0) + 1);
     saved[k] = counts.get(k);
-    try { localStorage.setItem('plaza.counts', JSON.stringify(saved)); } catch (e) {}
+    try { localStorage.setItem('plaza.counts', JSON.stringify({ h: hourNow(), c: saved })); } catch (e) {}
   }
   const topSearches = (n) => mergeSort(counts.entries(), (a, b) => b[1] - a[1]).slice(0, n);
 
@@ -119,7 +124,7 @@
           <div class="cats" role="group" aria-label="검색 범위">${CATS.map((c) => `<button class="cat" aria-pressed="${c === homeCat}" data-cat="${c}">${c}</button>`).join('')}</div>
         </div></section>
       <section class="board">
-        <div class="card"><h2>많이 찾는 검색어</h2><ol class="rank">${rankHtml(4)}</ol></div>
+        <div class="card"><h2>많이 찾는 검색어 <small class="asof">${popLabel} 기준</small></h2><ol class="rank">${rankHtml(4)}</ol></div>
         <div class="card"><h2>최신 공지</h2><ul class="notice">${latest.map((d) =>
           `<li><a href="${esc(d.url)}" target="_blank" rel="noopener"><span>${esc(d.title)}</span><span class="d">${d.date.slice(5).replace('-', '.')}</span></a></li>`).join('')}</ul></div>
         <a class="card school" href="${esc(window.SCHOOL_URL)}" target="_blank" rel="noopener">
@@ -173,7 +178,7 @@
           : `<div class="empty"><p>“${esc(q)}”에 맞는 공지를 찾지 못했어요.</p><p>검색어를 줄이거나 다른 단어로 다시 검색해 보세요.</p></div>`}
       </section>
       <aside class="aside">
-        <div class="card hot"><h2>실시간 인기 검색어</h2><ol class="rank">${rankHtml(6)}</ol></div>
+        <div class="card hot"><h2>실시간 인기 검색어 <small class="asof">${popLabel} 기준</small></h2><ol class="rank">${rankHtml(6)}</ol></div>
         <div class="card"><h2>관련 문서</h2>${related.length ? `<ul>${related.map((d) => `<li><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a></li>`).join('')}</ul>` : '<p style="color:var(--sub);font-size:14px">검색 결과가 있으면 연관된 문서를 보여줘요.</p>'}</div>
         <div class="card why"><h2>이 검색에 쓰인 알고리즘</h2><p>해시 검색, 병합 정렬, 이진 검색, LCS, BFS가 어떻게 동작했는지 단계별로 볼 수 있어요.</p>
           <a href="#/algo?q=${encodeURIComponent(q)}">알고리즘 보기</a></div>
