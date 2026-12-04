@@ -292,12 +292,59 @@
     for (const c of cands) if (engine.search(c).length) return c;
     return engine.topTerms(1)[0] || '장학';
   }
+
+  // 자료구조 예시: 알고리즘이 아니라 "자료구조 자체"가 어떻게 쓰이는지(저장·추가·연결)를 보여 줍니다
+  function dsExample(id, engine, T, res, top, gs, chain) {
+    const idList = (arr) => arr.map((x) => '#' + x).join(', ');
+    if (id === 'ds-hash') {
+      const pop = new HashTable(61), dept = new HashTable(101), d0 = (window.DEPTS || []).find((d) => d.name === '컴퓨터공학과') || (window.DEPTS || [])[0];
+      const key = d0 ? d0.name + ' ' + d0.college : '';
+      return { sc: `해시 테이블은 서비스 곳곳에서 “이름표로 바로 꺼내는 서랍장”으로 쓰여요.`, steps: [
+        `<b>역색인</b>: 학생이 “${esc(T)}”을 검색하면 조각 ${gs.slice(0, 3).map((g) => `‘${esc(g)}’ → ${engine.index.hash(g)}번 칸(문서 ${chain(g)}건)`).join(', ')}만 열어요.`,
+        `<b>인기 검색어</b>: “${esc(T)}”의 해시 번호는 ${pop.hash(T.toLowerCase())}번 칸이에요. 그 칸에서 횟수를 찾아 1 올리고, 없으면 새로 넣어요.`,
+        d0 ? `<b>학과 바로가기</b>: ‘${esc(key)}’ → ${dept.hash(key)}번 칸에 주소가 있어요. 학과 ${window.DEPTS.length}개 중에서도 한 번에 찾아 이동해요.` : '' ].filter(Boolean) };
+    }
+    if (id === 'ds-list') {
+      const g = gs[0], nodes = []; for (let n = engine.index.get(g); n && nodes.length < 3; n = n.next) nodes.push(n);
+      const byBucket = new Map(); let clash = null;
+      for (const [k] of engine.index.entries()) { const b = engine.index.hash(k); if (byBucket.has(b)) { clash = [byBucket.get(b), k, b]; break; } byBucket.set(b, k); }
+      return { sc: `연결 리스트는 “줄이 계속 늘어나도 끼워 넣기 쉬운” 곳에 쓰여요.`, steps: [
+        `<b>포스팅 리스트</b>: ‘${esc(g)}’${jo(g, '이', '가')} 든 문서를 ${nodes.map((n) => `#${n.doc}`).join(' → ')} → … 로 이어 둬요.`,
+        `<b>새 공지 추가</b>: 새 공지 #${engine.docs.length + 1}에 ‘${esc(g)}’${jo(g, '이', '가')} 있으면 새 칸을 만들어 기존 맨 앞(#${nodes[0] ? nodes[0].doc : '-'})을 가리키게 하고 머리만 바꿔요. 뒤로 가거나 다른 칸을 옮길 필요가 없어요.`,
+        clash ? `<b>해시 충돌</b>: ‘${esc(clash[0])}’${jo(clash[0], '과', '와')} ‘${esc(clash[1])}’${jo(clash[1], '은', '는')} 둘 다 ${clash[2]}번 칸이에요. 같은 칸에서 줄로 이어 붙여 둘 다 보관해요(체이닝).` : `<b>해시 충돌</b>: 서로 다른 단어가 같은 칸에 걸리면 같은 칸에서 줄로 이어 붙여요.` ] };
+    }
+    if (id === 'ds-array') {
+      const w = words(T)[0] || T, pos = lowerBound(engine.dict, w);
+      return { sc: `배열은 “번호로 바로 읽을 수 있는 줄 세운 칸”이에요.`, steps: [
+        `<b>정렬된 단어 사전</b>: ${engine.dict.length}칸. 가운데(${Math.floor(engine.dict.length / 2)}번)를 바로 읽을 수 있어서 이진 검색이 가능해요. ‘${esc(w)}’의 자리는 ${pos}번 칸이에요.`,
+        `<b>검색 결과 목록</b>: “${esc(T)}” 결과 ${res.length}건의 점수를 배열 [${res.slice(0, 4).map((r) => r.score.toFixed(1)).join(', ')}${res.length > 4 ? ', …' : ''}]에 담아 정렬해요.`,
+        `<b>LCS 표</b>: 오타를 비교할 때는 (글자 수+1)×(글자 수+1) 크기의 2차원 배열 표를 채워요.` ] };
+    }
+    if (id === 'ds-graph') {
+      const nb = top ? engine.adj.get(top.doc.id) || [] : [];
+      let edges = 0; engine.adj.forEach((a) => { edges += a.length; });
+      const n1 = nb[0] ? engine.byId.get(nb[0]) : null;
+      const shared = n1 && top ? top.doc.tags.find((t) => n1.tags.includes(t)) : '';
+      return { sc: `그래프는 “공지끼리 어떤 관계인지”를 저장해요.`, steps: top ? [
+        `공지 ${engine.docs.length}건이 점(정점), 같은 태그를 가진 쌍이 선(간선) ${edges / 2}개예요.`,
+        `<b>인접 리스트</b>: #${top.doc.id}(${tt(top.doc, 20)})의 이웃 → [${idList(nb.slice(0, 6))}${nb.length > 6 ? ', …' : ''}] (${nb.length}건)`,
+        n1 ? `두 공지 #${top.doc.id}, #${n1.id}(${tt(n1, 20)})는 태그 ‘${esc(shared || '-')}’${jo(shared || '-', '이', '가')} 같아서 선으로 이어졌어요.` : '이웃이 없어요.' ] : ['결과가 없어요.'] };
+    }
+    if (id === 'ds-queue') {
+      const log = []; if (top) bfs(engine.adj, top.doc.id, 2, (type, node, queue) => log.push({ type, node, queue }));
+      return { sc: `큐는 “먼저 온 순서대로 처리하는 줄”이에요. BFS가 다음에 살펴볼 공지를 이 줄에 세워요.`, steps: top ? [
+        ...log.slice(0, 4).map((l) => `${l.type === 'visit' ? '<b>꺼냄</b>' : '넣음'} #${l.node} → 줄: [${l.queue.length ? idList(l.queue.slice(0, 5)) + (l.queue.length > 5 ? ', …' : '') : '비어 있음'}]`),
+        `맨 앞에서 꺼내고 맨 뒤에 넣기 때문에, 시작 공지와 가까운 공지부터 처리돼요(FIFO).` ] : ['결과가 없어요.'] };
+    }
+    return null;
+  }
   function exampleHtml(m, engine, q) {
     const T = pickTerm(engine, q), res = engine.search(T), top = res[0];
     const gs = [...new Set(grams(T))];
     const chain = (g) => { let k = 0; for (let n = engine.index.get(g); n; n = n.next) k++; return k; };
     let sc = '', steps = [];
-    switch (m.id) {
+    const dsr = m.kind === 'ds' ? dsExample(m.id, engine, T, res, top, gs, chain) : null;
+    if (dsr) { sc = dsr.sc; steps = dsr.steps; } else switch (m.id) {
       case 'hash': case 'ds-hash':
         sc = `학생이 “${esc(T)}”${jo(T, '을', '를')} 검색했어요.`;
         steps = [

@@ -151,6 +151,9 @@
         }
         for (const w of words(d.title + ' ' + d.tags.join(' '))) if (w.length >= 2) dict.add(w);
       }
+      // 기본 어휘(학교 용어, 학과·대학 이름)도 사전에 넣어, 공지에 아직 없는 단어도 교정·자동완성이 되게 합니다
+      const extra = [...(window.VOCAB || []), ...(window.DEPTS || []).flatMap((x) => [x.name, x.college])];
+      for (const e of extra) for (const w of words(e)) if (w.length >= 2) dict.add(w);
       this.dict = [...dict].sort();      // 정렬된 배열 (이진 검색 대상)
       // 관련 문서 그래프(인접 리스트): 공통 태그가 있으면 간선 ('신청'은 너무 흔해서 제외)
       const STOP = new Set(['신청', '공지사항', '공지']);
