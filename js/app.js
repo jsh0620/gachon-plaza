@@ -126,7 +126,6 @@
           <h1>가천대 정보, 한 곳에서 찾고 바로 이동하세요</h1>
           <p class="lead">공지와 학사 정보는 검색하고, 자주 쓰는 사이트는 아래 바로가기로 열어요.</p>
           ${searchBox('', homeCat)}
-          <div class="cats" role="group" aria-label="검색 범위">${CATS.map((c) => `<button class="cat" aria-pressed="${c === homeCat}" data-cat="${c}">${c}</button>`).join('')}</div>
         </div></section>
       <section class="board">
         <div class="card"><h2>많이 찾는 검색어 <small class="asof">${popLabel} 기준</small></h2><ol class="rank">${rankHtml(4)}</ol></div>
@@ -136,11 +135,6 @@
           <div><small>공식 사이트</small><strong>가천대학교 홈페이지로 이동</strong></div><span class="arrow">열기 ↗</span></a>
       </section>`;
     bindSearch(() => homeCat);
-    $('.cats').addEventListener('click', (e) => {
-      const b = e.target.closest('.cat'); if (!b) return;
-      homeCat = b.dataset.cat;
-      [...$('.cats').children].forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    });
   }
 
   // ===== 화면: 검색 결과 =====
