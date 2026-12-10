@@ -134,9 +134,7 @@
           `<li><a href="${esc(d.url)}" target="_blank" rel="noopener"><span>${esc(d.title)}</span><span class="d">${d.date.slice(5).replace('-', '.')}</span></a></li>`).join('')}</ul></div>
         <a class="card school" href="${esc(window.SCHOOL_URL)}" target="_blank" rel="noopener">
           <div><small>공식 사이트</small><strong>가천대학교 홈페이지로 이동</strong></div><span class="arrow">열기 ↗</span></a>
-      </section>
-      <p class="sample">${state.live ? `가천대학교 전체공지 게시판에서 실시간으로 가져온 ${state.docs.length}건이에요 (${new Date(state.fetchedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 기준). 검색하면 학교 게시판도 함께 조회해요.`
-        : '학교 사이트에 연결하지 못해 샘플 공지를 보여주고 있어요. 터미널에서 node server.js로 실행했는지 확인해 주세요.'}</p>`;
+      </section>`;
     bindSearch(() => homeCat);
     $('.cats').addEventListener('click', (e) => {
       const b = e.target.closest('.cat'); if (!b) return;
