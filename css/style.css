@@ -57,7 +57,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ===== 메인 ===== */
 .hero {
-  background-color: var(--hero); color: #fff; position: relative; clip-path: inset(-40px 0 -420px 0);
+  background-color: var(--hero); color: #fff; position: relative; clip-path: inset(0 0 -420px 0);
   background-image:
     linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px);
